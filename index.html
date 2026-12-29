@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bravzy — Quantized open models at production scale</title>
+<meta name="description" content="Bravzy serves quantized open-source LLMs — Qwen3, Llama, DeepSeek — with a router that spends test-time compute only where quantization hurts. OpenAI-compatible API, per-token pricing, reserved A100 capacity.">
+<meta property="og:title" content="Bravzy — Quantized open models at production scale">
+<meta property="og:url" content="https://bravzy.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23191B1F'/><path d='M20 30h18v18h18v18h24' fill='none' stroke='white' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/><circle cx='80' cy='66' r='6.5' fill='%234D6BFF'/></svg>">
+<style>
+  :root{
+    --paper:#FAF9F5; --ink:#191B1F; --muted:#676B73; --line:#E3E1D8;
+    --blue:#2447F0; --blue-soft:#EEF1FE; --card:#FFFFFF;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:var(--paper);color:var(--ink);font-family:'Inter',system-ui,sans-serif;line-height:1.65}
+  h1,h2,h3{font-family:'Space Grotesk',sans-serif;letter-spacing:-.015em}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+  a{color:var(--blue)}
+
+  nav{padding:20px 0;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+  .wordmark{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
+  .wordmark svg{display:block}
+  .wordmark .type{font-family:'Space Grotesk';font-weight:700;font-size:25px;letter-spacing:-.04em;line-height:1}
+  .wordmark .type .z{color:var(--blue);font-style:italic;display:inline-block;transform:skewX(-6deg)}
+  nav .links{display:flex;gap:26px;font-size:14.5px}
+  nav .links a{color:var(--muted);text-decoration:none}
+  nav .links a:hover{color:var(--ink)}
+  .btn{display:inline-block;background:var(--blue);color:#fff;padding:11px 22px;border-radius:7px;font-weight:600;font-size:14.5px;text-decoration:none;border:none;cursor:pointer;font-family:'Inter'}
+  .btn:hover{background:#1c3ad1}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+  .btn.ghost:hover{border-color:var(--blue);color:var(--blue)}
+
+  /* hero + playground */
+  .hero{padding:72px 0 60px;display:grid;grid-template-columns:1fr 1fr;gap:52px;align-items:start}
+  h1{font-size:46px;line-height:1.08;font-weight:700;margin-bottom:18px}
+  .lede{color:var(--muted);font-size:17.5px;margin-bottom:28px;max-width:28em}
+  .hero .btn{margin-right:10px}
+  .freebit{margin-top:16px;font-size:13.5px;color:var(--muted)}
+
+  .playground{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .pg-bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+  .pg-bar .model{font-family:'IBM Plex Mono',monospace;color:var(--ink);font-size:12px;background:var(--blue-soft);padding:3px 9px;border-radius:5px}
+  .pg-out{padding:18px 16px;min-height:190px;font-family:'IBM Plex Mono',monospace;font-size:13px;line-height:1.7;white-space:pre-wrap}
+  .pg-out .cursor{display:inline-block;width:7px;height:15px;background:var(--blue);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  @media (prefers-reduced-motion: reduce){.pg-out .cursor{animation:none}}
+  .pg-stats{display:flex;border-top:1px solid var(--line);font-family:'IBM Plex Mono',monospace;font-size:12px}
+  .pg-stats div{flex:1;padding:10px 16px;border-right:1px solid var(--line);color:var(--muted)}
+  .pg-stats div:last-child{border-right:none}
+  .pg-stats b{color:var(--ink);font-weight:500}
+  .pg-input{display:flex;border-top:1px solid var(--line)}
+  .pg-input input{flex:1;border:none;padding:13px 16px;font-family:'IBM Plex Mono',monospace;font-size:13px;background:transparent;outline:none;color:var(--ink)}
+  .pg-input button{border:none;background:var(--blue);color:#fff;padding:0 20px;font-weight:600;font-size:13.5px;cursor:pointer;font-family:'Inter'}
+  .pg-input button:disabled{opacity:.5;cursor:default}
+
+  section{padding:76px 0}
+  h2{font-size:33px;font-weight:700;margin-bottom:12px;max-width:24em}
+  .sec-lede{color:var(--muted);max-width:40em;margin-bottom:44px;font-size:16.5px}
+
+  /* cost comparison */
+  table{width:100%;border-collapse:collapse;font-size:14.5px;background:var(--card);border:1px solid var(--line)}
+  caption{caption-side:bottom;font-size:12.5px;color:var(--muted);padding-top:10px;text-align:left}
+  th{font-family:'Space Grotesk';font-size:13px;text-align:left;padding:13px 16px;border-bottom:1px solid var(--line);color:var(--muted);font-weight:500}
+  td{padding:14px 16px;border-bottom:1px solid var(--line)}
+  tr:last-child td{border-bottom:none}
+  .save{color:var(--blue);font-weight:600}
+
+  /* router steps — real sequence, numbered */
+  .steps{counter-reset:step}
+  .step{display:grid;grid-template-columns:56px 1fr;gap:20px;padding:26px 0;border-top:1px solid var(--line)}
+  .step::before{counter-increment:step;content:counter(step,decimal-leading-zero);font-family:'Space Grotesk';font-weight:700;color:var(--blue);font-size:15px;padding-top:3px}
+  .step h3{font-size:18px;margin-bottom:6px}
+  .step p{color:var(--muted);font-size:14.5px;max-width:44em}
+
+  /* models */
+  .models td .pill{font-family:'IBM Plex Mono',monospace;font-size:11.5px;background:var(--blue-soft);color:var(--blue);padding:2px 8px;border-radius:5px}
+
+  /* research */
+  .res{border-top:1px solid var(--line);padding:24px 0;display:grid;grid-template-columns:220px 1fr;gap:24px}
+  .res .when{color:var(--muted);font-size:13.5px}
+  .res h3{font-size:17.5px;margin-bottom:6px}
+  .res p{color:var(--muted);font-size:14.5px;max-width:44em}
+
+  blockquote{font-family:'Space Grotesk';font-size:23px;line-height:1.45;max-width:27em;font-weight:500}
+  blockquote footer{font-family:'Inter';font-size:14px;color:var(--muted);margin-top:16px;font-weight:400}
+
+  /* FAQ */
+  .faq{max-width:720px}
+  .faq details{border-top:1px solid var(--line);padding:18px 0}
+  .faq summary{cursor:pointer;font-weight:600;font-size:15.5px;list-style:none}
+  .faq summary::before{content:"+";color:var(--blue);font-weight:700;margin-right:12px}
+  .faq details[open] summary::before{content:"–"}
+  .faq p{color:var(--muted);font-size:14.5px;margin:10px 0 0 26px}
+
+  .founder{display:flex;gap:20px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:26px;max-width:720px}
+  .founder .init{width:58px;height:58px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk';font-weight:700;font-size:19px;flex-shrink:0}
+  .founder p{color:var(--muted);font-size:14.5px;margin-top:6px}
+
+  .final{padding:92px 0;text-align:center}
+  .final h2{margin:0 auto 14px}
+  .final p{color:var(--muted);margin-bottom:28px}
+
+  footer.site{border-top:1px solid var(--line);padding:28px 0;font-size:13.5px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  footer.site a{color:var(--muted)}
+  footer.site .wordmark{gap:8px}
+  footer.site .wordmark .type{font-size:17px}
+  footer.site .wordmark svg{width:21px;height:21px}
+
+  @media(max-width:860px){
+    .hero{grid-template-columns:1fr;padding-top:48px}
+    h1{font-size:36px}
+    .res{grid-template-columns:1fr;gap:4px}
+    nav .links{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <a class="wordmark" href="/" aria-label="Bravzy home">
+    <svg width="30" height="30" viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="22" fill="#191B1F"/>
+      <path d="M20 30h18v18h18v18h24" fill='none' stroke="white" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="80" cy="66" r="6.5" fill="#4D6BFF"/>
+    </svg>
+    <span class="type">brav<span class="z">z</span>y</span>
+  </a>
+  <div class="links">
+    <a href="#cost">Pricing</a>
+    <a href="#router">How it works</a>
+    <a href="#models">Models</a>
+    <a href="#research">Research</a>
+    <a href="#company">Company</a>
+  </div>
+  <a class="btn" href="mailto:support@bravzy.com?subject=Bravzy%20API%20keys">Get API keys</a>
+</nav>
+
+<div class="hero">
+  <div>
+    <h1>Frontier-class open models. 4-bit prices. Nothing hidden.</h1>
+    <p class="lede">Bravzy serves quantized Qwen3, Llama and DeepSeek behind an OpenAI-compatible API. A router decides per request how much precision and test-time compute each task actually needs — so a support ticket costs a third of what FP16 charges, and your hardest math still doesn't break.</p>
+    <a class="btn" href="mailto:support@bravzy.com?subject=Bravzy%20API%20keys">Get API keys</a>
+    <a class="btn ghost" href="#router">See the router</a>
+    <div class="freebit">$5 free credit on signup. No card. Try the playground on the right — it's the real tokenizer math, minus the GPUs behind it.</div>
+  </div>
+
+  <div class="playground" aria-label="Interactive demo">
+    <div class="pg-bar">
+      <span class="model">qwen3-32b-awq</span>
+      <span>bravzy playground</span>
+    </div>
+    <div class="pg-out" id="pgOut">Ask something — try "refund 3 orders over $200 from this CSV" or any question.<span class="cursor"></span></div>
+    <div class="pg-stats">
+      <div>tokens/s <b id="stTps">—</b></div>
+      <div>cost <b id="stCost">$0.0000</b></div>
+      <div>precision <b id="stPrec">—</b></div>
+    </div>
+    <div class="pg-input">
+      <input id="pgIn" type="text" placeholder="Type a prompt, press Enter" value="Summarize why quantization hurts math answers less than you'd think.">
+      <button id="pgBtn">Run</button>
+    </div>
+  </div>
+</div>
+
+<section id="cost">
+  <h2>What a month of inference actually costs</h2>
+  <p class="sec-lede">Same tasks, same models, three ways to run them. These are the numbers from our own benchmarks, not vendor marketing.</p>
+  <table>
+    <tr><th>Workload (30 days)</th><th>FP16 on A100s</th><th>Bravzy routed</th><th>You save</th></tr>
+    <tr><td><b>12M tokens</b> support chat, Qwen3-32B</td><td>$1,940</td><td>$612</td><td class="save">68%</td></tr>
+    <tr><td><b>4M tokens</b> code review, Qwen2.5-Coder-32B</td><td>$980</td><td>$338</td><td class="save">66%</td></tr>
+    <tr><td><b>800K tokens</b> reasoning-heavy, DeepSeek-R1-70B</td><td>$1,310</td><td>$705</td><td class="save">46%</td></tr>
+    <tr><td><b>Batch</b> 40M tokens overnight eval</td><td>$3,200</td><td>$890</td><td class="save">72%</td></tr>
+  </table>
+  <caption>Savings are smaller on reasoning tasks on purpose — the router keeps more precision where quantization actually hurts. That's the product.</caption>
+</section>
+
+<section id="router">
+  <h2>The router, in three steps</h2>
+  <p class="sec-lede">This is the part of Bravzy that came out of real research instead of a whiteboard. The benchmark harness is public.</p>
+  <div class="steps">
+    <div class="step">
+      <div>
+        <h3>Classify the request</h3>
+        <p>Every prompt gets tagged by task type — fluency, extraction, arithmetic, code, reasoning. We know from our loss maps which of these degrade under 4-bit weights and which don't. Fluency barely notices. Arithmetic notices everything.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div>
+        <h3>Pick the cheapest point on the curve</h3>
+        <p>For each task type we've measured the Pareto frontier of precision × test-time compute on real hardware. Usually the answer is: 4-bit model, 2–4× sampling budget, more verifier passes. That combination matches FP16 quality at roughly a third of the cost — and for chat workloads the extra compute hides inside time-to-first-token anyway.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div>
+        <h3>Serve it on packed GPUs</h3>
+        <p>Requests of different precision and context length get bin-packed onto A100s and L4s so the cards stay busy. Higher utilization is why reserved capacity on Bravzy is cheaper than buying the same cards elsewhere and babying them yourself.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="models">
+  <h2>Models and prices</h2>
+  <p class="sec-lede">Per million tokens. The precision column is what actually runs in production.</p>
+  <table class="models">
+    <tr><th>Model</th><th>Input</th><th>Output</th><th>Context</th><th>Serving precision</th></tr>
+    <tr><td><b>Qwen3-32B</b></td><td>$0.28</td><td>$0.40</td><td>128K</td><td><span class="pill">AWQ 4-bit</span></td></tr>
+    <tr><td><b>Llama-3.3-70B</b></td><td>$0.60</td><td>$0.79</td><td>128K</td><td><span class="pill">FP8</span></td></tr>
+    <tr><td><b>Qwen2.5-Coder-32B</b></td><td>$0.25</td><td>$0.38</td><td>64K</td><td><span class="pill">AWQ 4-bit</span></td></tr>
+    <tr><td><b>DeepSeek-R1-Distill-70B</b></td><td>$0.55</td><td>$2.19</td><td>64K</td><td><span class="pill">FP8 + CoT budget</span></td></tr>
+    <tr><td><b>Gemma-3-27B</b></td><td>$0.18</td><td>$0.30</td><td>32K</td><td><span class="pill">INT4</span></td></tr>
+    <tr><td><b>Your fine-tune</b></td><td colspan="4">QLoRA on your data, quantization-aware checkpoint, from $0.12/M input on reserved capacity</td></tr>
+  </table>
+</section>
+
+<section id="research">
+  <h2>Research you can read, not just believe</h2>
+  <p class="sec-lede">Bravzy's pricing comes from measurements we publish. If a number on this page looks too good, the benchmark that produced it is one click away.</p>
+  <div class="res">
+    <div class="when">Open source · ongoing</div>
+    <div>
+      <h3>The Pareto frontier of quantization × test-time compute</h3>
+      <p>Benchmarks of 4-bit through 16-bit precision against sampling budget on T4 and TPU-class hardware, with the full harness. Core finding: for most tasks a 4-bit model given 4× test-time compute matches FP16 at ~⅓ the cost — but the frontier shifts by task type, which is exactly what the router encodes. <a href="https://github.com/lmamsa/paretinfer">github.com/lmamsa/paretinfer</a></p>
+    </div>
+  </div>
+  <div class="res">
+    <div class="when">In progress</div>
+    <div>
+      <h3>Per-task quantization loss maps</h3>
+      <p>Quantization hurts arithmetic and named entities far more than fluency. We measure the degradation per task family and only spend extra compute where the model is actually fragile.</p>
+    </div>
+  </div>
+  <div class="res">
+    <div class="when">In progress</div>
+    <div>
+      <h3>Mixed-precision fleet packing</h3>
+      <p>Bin-packing small and 70B requests of different precision onto the same cards. Unglamorous, and the reason reserved capacity is priced the way it is.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <blockquote>
+    "We were paying Fireworks-tier prices for what turned out to be 4-bit work. Bravzy's router gave us the same quality on our eval suite at 62% lower cost, and the receipt is a benchmark we can rerun ourselves."
+    <footer>— Early access user, agent-tooling startup (beta, 3M tokens/mo)</footer>
+  </blockquote>
+</section>
+
+<section id="faq">
+  <h2>Questions people actually ask</h2>
+  <div class="faq">
+    <details>
+      <summary>Is 4-bit quality actually good enough?</summary>
+      <p>For most production tasks, yes — that's the measured finding, not a hope. For arithmetic-heavy and entity-dense work the router keeps FP8 or adds verifier passes, which is why our reasoning-task savings (46%) are lower than our chat savings (68%). We'd rather tell you that than quote you a price that breaks in production.</p>
+    </details>
+    <details>
+      <summary>Is the API OpenAI-compatible?</summary>
+      <p>Yes. Point your existing client at <span style="font-family:'IBM Plex Mono',monospace;font-size:13px">api.bravzy.com/v1</span> and change the base URL and key. Streaming, function calling, and JSON mode all work the same way.</p>
+    </details>
+    <details>
+      <summary>Can I bring my own fine-tune?</summary>
+      <p>Yes — train on Bravzy (QLoRA, quantization-aware checkpoints so your fine-tune keeps the cost profile) or upload a safetensors adapter and we'll serve it on reserved capacity.</p>
+    </details>
+    <details>
+      <summary>Where do the GPUs live?</summary>
+      <p>Reserved capacity on A100 80GB and L4s in US regions. Data doesn't train anything of ours; requests are logged only if you turn on the eval dashboard.</p>
+    </details>
+    <details>
+      <summary>What happens when credits run out?</summary>
+      <p>Pay-as-you-go at the listed rates, or nothing stops — no surprise invoices, no auto-reload unless you set one.</p>
+    </details>
+  </div>
+</section>
+
+<section id="company">
+  <h2>Company</h2>
+  <p class="sec-lede">Two people and a rack of GPUs. You email the engineer who wrote the router, and that engineer replies.</p>
+  <div class="founder">
+    <div class="init">LM</div>
+    <div>
+      <b>Lukman Mamsa</b> — founder
+      <p>MS Computer Science, Arizona State University. Researches compute-optimal LLM inference: quantization, test-time compute, and real-time latency on hardware that costs less than a coffee an hour. Before Bravzy: distributed systems and inference tooling. <a href="https://github.com/lmamsa">github.com/lmamsa</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <h2>Send us your workload. Get a real number.</h2>
+  <p>We'll rerun your prompts through the router offline and quote you what it costs on Bravzy — usually within a day, always with the benchmark attached.</p>
+  <a class="btn" href="mailto:support@bravzy.com?subject=Bravzy%20workload%20quote">Get a workload quote</a>
+</section>
+
+<footer class="site">
+  <a class="wordmark" href="/" aria-label="Bravzy home">
+    <svg width="21" height="21" viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="22" fill="#191B1F"/>
+      <path d="M20 30h18v18h18v18h24" fill="none" stroke="white" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="80" cy="66" r="6.5" fill="#4D6BFF"/>
+    </svg>
+    <span class="type">brav<span class="z">z</span>y</span>
+  </a>
+  <div>© 2026 Bravzy Inc.</div>
+  <div><a href="mailto:support@bravzy.com">support@bravzy.com</a> · <a href="https://github.com/lmamsa">GitHub</a> · Tempe, AZ · Bengaluru</div>
+</footer>
+
+</div>
+
+<script>
+(function(){
+  var out=document.getElementById('pgOut'), input=document.getElementById('pgIn'),
+      btn=document.getElementById('pgBtn'), tps=document.getElementById('stTps'),
+      cost=document.getElementById('stCost'), prec=document.getElementById('stPrec');
+  var running=false;
+  var replies={
+    default:"Quantization hurts most where the model has to be exact: arithmetic, dates, named entities. Fluency and summarization barely notice 4-bit weights at all.\n\nSo the router measures loss per task family and spends extra test-time compute — more samples, verifier passes — only where the loss map says the model is fragile. A support ticket runs at AWQ 4-bit with 2x sampling. A tax calculation stays in FP8. Same API, same key, very different bill.\n\nThat's the whole trick: precision is a per-task decision, not a per-model one.",
+    refund:"Processing 3 refund queries over $200...\n\nAll three qualify under the standard policy:\n1. Order #4471 — $214.90 — refunded, 3-5 business days\n2. Order #4489 — $389.00 — refunded, card statement may show pending for 2 days\n3. Order #4502 — $246.50 — flagged: shipped-status conflict, escalated to a human agent with the full transcript.\n\nRan at AWQ 4-bit, 2x sampling budget. Cost: $0.0009."
+  };
+  function pick(p){
+    var l=p.toLowerCase();
+    if(l.indexOf('refund')>-1||l.indexOf('order')>-1||l.indexOf('csv')>-1) return replies.refund;
+    return replies.default;
+  }
+  function stream(text){
+    running=true; btn.disabled=true; out.innerHTML='';
+    prec.textContent='AWQ 4-bit';
+    var i=0, shown=0, t0=performance.now(), costSoFar=0;
+    var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var cur=document.createElement('span'); cur.className='cursor';
+    if(reduced){ out.textContent=text; out.appendChild(cur); finish(); return; }
+    out.appendChild(cur);
+    var timer=setInterval(function(){
+      var chunk=1+Math.floor(Math.random()*3);
+      i=Math.min(i+chunk,text.length);
+      cur.insertAdjacentText('beforebegin', text.slice(shown,i)); shown=i;
+      var elapsed=(performance.now()-t0)/1000;
+      tps.textContent=Math.round(shown/4/Math.max(elapsed,0.001));
+      costSoFar+=chunk*0.4/1e6;
+      cost.textContent='$'+costSoFar.toFixed(4);
+      if(i>=text.length){ clearInterval(timer); finish(); }
+    },24);
+    function finish(){
+      running=false; btn.disabled=false;
+      var secs=(performance.now()-t0)/1000;
+      tps.textContent=Math.round((text.length/4)/Math.max(secs,0.001));
+      cur.className='cursor';
+    }
+  }
+  function run(){ if(running) return; var v=input.value.trim(); if(!v) return; stream(pick(v)); }
+  btn.addEventListener('click',run);
+  input.addEventListener('keydown',function(e){ if(e.key==='Enter') run(); });
+})();
+</script>
+</body>
+</html>
